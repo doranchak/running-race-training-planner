@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Race Training Plan</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 13.5 6 6l3 4.5 2-3 3.5 6"/></svg>
+      </span>
+      <span>Race Training Plan</span>
+    </div>
+    <button class="btn" id="btn-today" data-plan-only hidden title="Scroll to today in the calendar">Today</button>
+    <div class="seg" role="group" aria-label="Units" data-plan-only hidden>
+      <button type="button" data-units="metric">km</button>
+      <button type="button" data-units="imperial">mi</button>
+    </div>
+    <button class="btn" id="btn-edit" data-plan-only hidden>Edit plan</button>
+    <button class="btn" id="btn-export" data-plan-only hidden>Export JSON</button>
+    <button class="btn" id="btn-import">Import JSON</button>
+    <input type="file" id="file-import" accept="application/json,.json" hidden>
+  </div>
+</header>
+
+<main>
+  <div id="storage-banner" class="banner" hidden>
+    Your browser is blocking local storage, so progress won't be saved between visits.
+    Use <b>Export JSON</b> to keep a copy.
+  </div>
+
+  <!-- ================================================================ SETUP -->
+  <section id="setup" class="setup" hidden>
+    <div class="setup-intro">
+      <h1 id="setup-title">Build your race training plan</h1>
+      <p>Tell us about the race. The plan works back from race day, sets paces from your target time,
+         and shapes the hill training around the course's elevation profile.</p>
+    </div>
+    <form id="setup-form" class="card form-card" novalidate>
+      <fieldset>
+        <legend>Race</legend>
+        <div class="fgrid">
+          <div class="field">
+            <label for="f-name">Race name <span class="muted">(optional)</span></label>
+            <input class="input" id="f-name" name="raceName" maxlength="80" placeholder="e.g. Ridgeline Half Marathon">
+          </div>
+          <div class="field">
+            <label for="f-date">Race date</label>
+            <input class="input" type="date" id="f-date" name="raceDate" required>
+            <div class="err" data-err="raceDate"></div>
+          </div>
+        </div>
+        <div class="fgrid">
+          <div class="field">
+            <label for="f-distance">Distance</label>
+            <select class="input" id="f-distance" name="distanceKey"></select>
+            <div class="with-unit" id="custom-distance-wrap" hidden>
+              <input class="input" type="number" id="f-distance-custom" min="0.5" max="250" step="0.1" aria-label="Custom distance">
+              <span class="unit" data-unit="dist">km</span>
+            </div>
+            <div class="err" data-err="distance"></div>
+          </div>
+          <div class="field">
+            <span class="label" id="lbl-time">Target finishing time</span>
+            <div class="time-inputs" role="group" aria-labelledby="lbl-time">
+              <input class="input" type="number" id="f-h" min="0" max="99" aria-label="Hours"><span>h</span>
+              <input class="input" type="number" id="f-m" min="0" max="59" aria-label="Minutes"><span>m</span>
+              <input class="input" type="number" id="f-s" min="0" max="59" aria-label="Seconds"><span>s</span>
+            </div>
+            <div class="hint" id="pace-hint"></div>
+            <div class="err" data-err="targetTime"></div>
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Course elevation</legend>
+        <div class="fgrid">
+          <div class="field">
+            <label for="f-gain">Total elevation gain</label>
+            <div class="with-unit">
+              <input class="input" type="number" id="f-gain" min="0" step="1">
+              <span class="unit" data-unit="elev">m</span>
+            </div>
+            <div class="hint" id="gain-hint">Check the race website or a course GPX.</div>
+          </div>
+          <div class="field">
+            <label for="f-shape">Profile shape</label>
+            <select class="input" id="f-shape"></select>
+            <div class="hint">Where the climbing happens matters as much as how much there is.</div>
+          </div>
+        </div>
+        <div class="field" id="custom-profile-wrap" hidden>
+          <label for="f-profile">Profile points <span class="muted" id="profile-units">(distance in km, elevation in m)</span></label>
+          <textarea class="input" id="f-profile" spellcheck="false" placeholder="0, 120&#10;3, 180&#10;7.5, 140&#10;12, 310&#10;21.1, 125"></textarea>
+          <div class="hint">One point per line: distance, elevation. Paste from a spreadsheet or GPX export. Distances are scaled to the race distance, and total gain is calculated for you.</div>
+          <div class="err" data-err="customProfile"></div>
+        </div>
+        <div class="preview-box">
+          <div class="chart" id="form-profile-chart" aria-label="Course profile preview"></div>
+          <div id="form-profile-stats" class="muted"></div>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Training</legend>
+        <div class="field">
+          <span class="label">Difficulty</span>
+          <div class="levels" id="levels"></div>
+        </div>
+        <div class="fgrid">
+          <div class="field">
+            <label for="f-weeks">Number of weeks</label>
+            <input class="input" type="number" id="f-weeks" min="4" max="30" step="1">
+            <div class="hint" id="weeks-hint"></div>
+          </div>
+          <div class="field">
+            <label for="f-longday">Long-run day</label>
+            <select class="input" id="f-longday"></select>
+            <div class="hint">Rest days and quality sessions are arranged around it.</div>
+          </div>
+          <div class="field">
+            <span class="label">Units</span>
+            <div class="seg" role="group" aria-label="Form units" id="form-units">
+              <button type="button" data-funits="metric">Kilometres / metres</button>
+              <button type="button" data-funits="imperial">Miles / feet</button>
+            </div>
+          </div>
+        </div>
+      </fieldset>
+
+      <div class="form-msgs" id="form-msgs"></div>
+
+      <div class="form-actions">
+        <button type="button" class="btn btn-ghost btn-danger" id="btn-delete" hidden>Delete plan</button>
+        <div class="right">
+          <button type="button" class="btn" id="btn-cancel" hidden>Cancel</button>
+          <button type="submit" class="btn btn-primary btn-lg" id="btn-generate">Create my plan</button>
+        </div>
+      </div>
+    </form>
+  </section>
+
+  <!-- ================================================================ PLAN -->
+  <div id="plan" hidden style="display:contents">
+    <section class="card hero" id="hero"></section>
+
+    <div class="row-2">
+      <section class="card" id="today" aria-live="polite"></section>
+      <section class="card" id="course"></section>
+    </div>
+
+    <section class="card" id="calendar-card">
+      <div class="card-head">
+        <h2>Training calendar</h2>
+        <div class="cal-tools">
+          <button class="btn btn-ghost" id="btn-reset-moves" hidden>Restore original schedule</button>
+          <button class="btn btn-ghost" id="btn-jump-today">Jump to today</button>
+        </div>
+      </div>
+      <div class="type-legend" id="type-legend"></div>
+      <p class="cal-hint">Tick the circle to mark a workout done. Drag a workout onto another day to move it (the two days swap), or open it to pick a new date.</p>
+      <div id="calendar"></div>
+    </section>
+
+    <section class="card" id="load-card">
+      <div class="card-head">
+        <h2>Weekly load</h2>
+        <div class="legend" id="load-legend"></div>
+      </div>
+      <div class="charts-2">
+        <div>
+          <div class="chart-title" id="dist-chart-title">Distance per week</div>
+          <div class="chart" id="dist-chart"></div>
+        </div>
+        <div>
+          <div class="chart-title" id="elev-chart-title">Climbing per week</div>
+          <div class="chart" id="elev-chart"></div>
+        </div>
+      </div>
+    </section>
+
+    <div class="row-2b">
+      <section class="card" id="paces"></section>
+      <section class="card" id="splits"></section>
+    </div>
+  </div>
+</main>
+
+<footer class="app-foot" id="app-foot"></footer>
+
+<dialog id="dlg" aria-labelledby="dlg-title"><div id="dlg-body"></div></dialog>
+<div id="tooltip" role="tooltip" hidden></div>
+<div id="toast" role="status" hidden><span id="toast-msg"></span><button type="button" id="toast-undo" hidden>Undo</button></div>
+
+<script src="plan-engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
